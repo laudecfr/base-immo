@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 138">
+  <path d="M7 10.5Q60 1 113 10.5V80c0 27-22 43-53 54C29 123 7 107 7 80Z" fill="#f6f2ea" stroke="#152238" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M15 17Q60 9.5 105 17V79c0 22-18 36-45 45.5C33 115 15 101 15 79Z" fill="none" stroke="#152238" stroke-opacity=".28" stroke-width="1.4"/>
+  <path d="M40 38 60 24.5 80 38" fill="none" stroke="#152238" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="60" y="95" text-anchor="middle" font-family="'Libre Caslon Text','Times New Roman',Georgia,serif" font-weight="700" font-size="60" fill="#8a1c2b">B</text>
+  <text x="60" y="113" text-anchor="middle" font-family="'Times New Roman',Georgia,serif" font-size="9" letter-spacing="1.6" fill="#5a524c">N° 75 · 0001</text>
+</svg>
