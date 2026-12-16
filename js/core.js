@@ -24,10 +24,11 @@ BI.PLANS = {
   bailleur:{k:'bailleur', nom:'Bailleur pro', ic:'🔑', prix:170, desc:'Logements illimités', color:'#3d5a8a',
     opts:[['dpe','Point DPE et travaux','Rester louable (G interdit, F en 2028)'],['dossier','Dossier locataire','Diagnostics prêts pour un bail'],['lois','Point sur les lois','DPE, encadrement des loyers']]}
 };
+BI.domain = [7500, 14500];
 BI.colorScale = v => {
-  const st=[[7500,[241,223,184]],[8800,[227,180,110]],[10000,[212,130,63]],[11500,[192,71,58]],[13000,[156,31,54]],[14500,[109,18,64]]];
-  if(v<=st[0][0]) return st[0][1]; if(v>=st[st.length-1][0]) return st[st.length-1][1];
-  for(let i=1;i<st.length;i++) if(v<=st[i][0]){ const [a,ca]=st[i-1],[b,cb]=st[i],t=(v-a)/(b-a); return ca.map((c,j)=>Math.round(c+(cb[j]-c)*t)); }
+  const C = [[241,223,184],[227,180,110],[212,130,63],[192,71,58],[156,31,54],[109,18,64]], [lo, hi] = BI.domain;
+  const k = Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 5, i = Math.min(4, Math.floor(k)), f = k - i;
+  return C[i].map((c, j) => Math.round(c + (C[i + 1][j] - c) * f));
 };
 BI.rgb = a => `rgb(${a.join(',')})`;
 BI.dark = () => document.documentElement.dataset.theme === 'dark';

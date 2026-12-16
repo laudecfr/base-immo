@@ -1,60 +1,93 @@
-/* Base Immo · vue visiteur : carte 3D, recherche, fiche logement, sections */
+/* Base Immo · vue visiteur : carte 3D, filtres (pièces, budget, période), proche banlieue, recherche, fiche logement, sections */
 (function(){
 const BI = window.BI, D = BI.D, $ = BI.$, $$ = BI.$$;
-const S = D.sales;
 const HOME = {center:[2.3415, 48.8566], zoom:12.15, pitch:58, bearing:-17};
-let autoBat = false;
-let map, overlay, mode = 'hex', rooms = 0, budget = Infinity, touring = false, orbit = true, hoverBld = null, pinMarker = null;
-
-const filtered = () => S.filter(s => (!rooms || (rooms === 4 ? s.r >= 4 : s.r === rooms)) && s.p <= budget);
+const WIDE = {center:[2.355, 48.856], zoom:10.75, pitch:55, bearing:-12};
+const T0 = new Date(D.meta.d0 + 'T00:00:00'), MONTHS = D.meta.months;
+const MOIS = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
 const RANGE = [[241,223,184],[227,180,110],[212,130,63],[192,71,58],[156,31,54],[109,18,64]];
+
+/* ---------- décodage des fichiers compacts ---------- */
+const dayISO = t => { const d = new Date(T0); d.setDate(d.getDate() + t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const monthStart = m => Math.round((new Date(2022, m, 1) - T0) / 864e5);
+const monthLabel = m => MOIS[m % 12] + ' ' + (2022 + Math.floor(m / 12));
+function decode(pk, names){
+  const c = pk.cols, out = new Array(c.x.length);
+  for(let i = 0; i < c.x.length; i++){
+    const code = pk.communes[c.c[i]], cp = pk.cp[c.c[i]];
+    out[i] = {x:(c.x[i] + 200000) / 1e5, y:(c.y[i] + 4800000) / 1e5, t:c.t[i], p:c.p[i], s:c.s[i], r:c.r[i],
+      a:((c.n[i] ? c.n[i] + ' ' : '') + pk.streets[c.v[i]]), cp, c:code, ar: code.startsWith('751') ? +code.slice(3) : 0};
+  }
+  return out;
+}
+const PARIS = decode(D.paris);
+D.sales = PARIS;
+let ALL = PARIS, BAN = null, banOn = false, banLoading = false;
+
+/* ---------- état des filtres ---------- */
+let autoBat = false, map, overlay, mode = 'hex', rooms = 0, budget = Infinity, m0 = 0, m1 = MONTHS - 1;
+let touring = false, orbit = true, hoverBld = null, pinMarker = null, playing = null, started = false;
+let hexScale = 0, hexR = 180;
+const radiusFor = z => z < 11.5 ? 300 : z < 12.3 ? 180 : z < 13 ? 120 : z < 13.7 ? 80 : z < 14.4 ? 55 : 38;
+let cache = null;
+function filtered(){
+  if(cache) return cache;
+  const t0 = monthStart(m0), t1 = monthStart(m1 + 1);
+  return cache = ALL.filter(s => s.t >= t0 && s.t < t1 && (!rooms || (rooms === 4 ? s.r >= 4 : s.r === rooms)) && s.p <= budget);
+}
 const styleUrl = () => 'https://tiles.openfreemap.org/styles/' + (BI.dark() ? 'dark' : 'positron');
-let started = false;
+const dom = () => BI.domain;
+const colorExpr = () => { const [lo, hi] = dom(), st = RANGE.map((c, i) => [lo + (hi - lo) * i / 5, `rgb(${c.join(',')})`]); return ['interpolate', ['linear'], ['get','med'], ...st.flat()]; };
 
 /* ---------- couches deck.gl ---------- */
 function layers(){
-  const data = filtered();
-  const L = [];
-  if(mode === 'hex'){
-    L.push(new deck.HexagonLayer({
-      id:'hex', data, gpuAggregation:false, pickable:true, extruded:true,
-      radius:hexR, coverage:.86, elevationScale: hexScale, elevationRange:[0, hexR * 3.6], upperPercentile:99,
-      getPosition: d => [d.x, d.y], getColorWeight: d => d.p / d.s, colorAggregation:'MEAN',
-      getElevationWeight: () => 1, elevationAggregation:'SUM',
-      colorDomain:[7500,14500], colorRange: RANGE, opacity:.9,
-      material:{ambient:.55, diffuse:.6, shininess:40},
-      transitions:{elevationScale:{duration:1600}},
-      updateTriggers:{getColorWeight:[rooms,budget]},
-      onHover: hexHover, onClick: info => { if(info.object){ const p = info.coordinate; flyFiche(p[0], p[1]); } }
-    }));
-  }
-  if(mode === 'bat'){
-    L.push(new deck.ColumnLayer({
-      id:'cols', data, diskResolution:16, radius:6.5, extruded:true, pickable:true,
-      elevationScale:1, getPosition: d => [d.x, d.y], getElevation: d => 6 + Math.sqrt(d.p) / 15,
-      getFillColor: d => [...BI.colorScale(d.p / d.s), 235], material:{ambient:.7},
-      onHover: colHover, onClick: info => info.object && openFiche({lon:info.object.x, lat:info.object.y, label:info.object.a + ' ' + info.object.cp + ' Paris', cp:info.object.cp})
-    }));
-  }
+  const data = filtered(), L = [];
+  if(mode === 'hex') L.push(new deck.HexagonLayer({
+    id:'hex', data, gpuAggregation:false, pickable:true, extruded:true,
+    radius:hexR, coverage:.86, elevationScale:hexScale, elevationRange:[0, hexR * 3.6], upperPercentile:100,
+    getPosition: d => [d.x, d.y], getColorWeight: d => d.p / d.s, colorAggregation:'MEAN',
+    getElevationWeight: () => 1, elevationAggregation:'SUM',
+    colorDomain:dom(), colorRange:RANGE, opacity:.9, material:{ambient:.55, diffuse:.6, shininess:40},
+    transitions:{elevationScale:{duration:1600}},
+    updateTriggers:{getColorWeight:[rooms, budget, m0, m1, banOn]},
+    onHover: hexHover, onClick: info => { if(info.object){ const p = info.coordinate; flyFiche(p[0], p[1]); } }
+  }));
+  if(mode === 'bat') L.push(new deck.ColumnLayer({
+    id:'cols', data, diskResolution:16, radius:6.5, extruded:true, pickable:true,
+    elevationScale:1, getPosition: d => [d.x, d.y], getElevation: d => 6 + Math.sqrt(d.p) / 15,
+    getFillColor: d => [...BI.colorScale(d.p / d.s), 235], material:{ambient:.7},
+    updateTriggers:{getFillColor:[banOn]},
+    onHover: colHover, onClick: info => info.object && openFiche({lon:info.object.x, lat:info.object.y, label:info.object.a + ' ' + info.object.cp + ' ' + zoneName(info.object.c), cp:info.object.cp})
+  }));
   return L;
 }
-let hexScale = 0, hexR = 180;
-/* taille des colonnes selon le zoom : larges sur tout Paris, plus fines en descendant vers un quartier */
-const radiusFor = z => z < 11.5 ? 300 : z < 12.3 ? 180 : z < 13 ? 120 : z < 13.7 ? 80 : z < 14.4 ? 55 : 38;
-function refresh(){ overlay && overlay.setProps({layers: layers()}); updateKpis(); }
+function refresh(){ cache = null; overlay && overlay.setProps({layers: layers()}); updateKpis(); updateZones(); }
+
+/* ---------- zones : arrondissements et communes, relief recalculé sur la période ---------- */
+function zoneFeatures(){ return banOn && BAN ? D.geo.features.concat(BAN.geo.features) : D.geo.features; }
+function zoneName(code){ if(code && code.startsWith('751')) return BI.sc.ord(+code.slice(3)) + ' arr.'; return (BAN && BAN.zones[code] && BAN.zones[code].nom) || 'Paris'; }
+function updateZones(){
+  if(!map || !map.getSource('zones')) return;
+  const by = {}; for(const s of filtered()) (by[s.c] = by[s.c] || []).push(s.p / s.s);
+  const feats = zoneFeatures().map(f => { const l = by[f.properties.code]; return {...f, properties:{...f.properties, med: l && l.length >= 5 ? Math.round(BI.median(l)) : f.properties.med, n: l ? l.length : 0}}; });
+  map.getSource('zones').setData({type:'FeatureCollection', features:feats});
+  map.getSource('zones-pt').setData({type:'FeatureCollection', features:feats.map(f => ({type:'Feature', properties:{lbl:(f.properties.ar ? BI.sc.ord(f.properties.ar) : f.properties.nom) + '\n' + BI.fmt(f.properties.med) + ' €', big: f.properties.ar ? 1 : 0}, geometry:{type:'Point', coordinates:centroid(f)}}))});
+  map.setPaintProperty('zones-ext', 'fill-extrusion-color', colorExpr());
+  map.setPaintProperty('zones-ext', 'fill-extrusion-height', ['*', ['-', ['get','med'], dom()[0] - 1500], .3]);
+}
 
 function hexHover(info){
   const tip = $('#tip');
   if(!info.object){ tip.style.display = 'none'; return; }
   const o = info.object, n = o.count ?? o.elevationValue ?? (o.points||[]).length, v = o.colorValue;
-  tip.innerHTML = `<b>${BI.fmt(v)} €/m²</b><span class="muted">${n} vente${n>1?'s':''} DVF 2024 · cliquez pour la fiche</span>`;
+  tip.innerHTML = `<b>${BI.fmt(v)} €/m²</b><span class="muted">${n} vente${n>1?'s':''} · ${perLabel()} · cliquez pour la fiche</span>`;
   place(tip, info);
 }
 function colHover(info){
   const tip = $('#tip');
   if(!info.object){ tip.style.display = 'none'; return; }
   const d = info.object;
-  tip.innerHTML = `<b>${BI.eur(d.p)}</b>${BI.esc(d.a)}<br><span class="muted">${d.s} m² · ${d.r} p. · ${BI.fmt(d.p/d.s)} €/m² · ${BI.date(d.d)}</span>`;
+  tip.innerHTML = `<b>${BI.eur(d.p)}</b>${BI.esc(d.a)}, ${BI.esc(zoneName(d.c))}<br><span class="muted">${d.s} m² · ${d.r} p. · ${BI.fmt(d.p/d.s)} €/m² · ${BI.date(dayISO(d.t))}</span>`;
   place(tip, info);
 }
 function place(tip, info){ tip.style.display = 'block'; tip.style.left = info.x + 'px'; tip.style.top = info.y + 'px'; }
@@ -64,12 +97,10 @@ function initMap(){
   map = new maplibregl.Map({container:'map', style:styleUrl(), center:[2.3488,48.8534], zoom:10.6, pitch:0, bearing:0, antialias:true, attributionControl:{compact:true}, maxPitch:75});
   BI._map = map;
   map.on('style.load', () => {
-    // ciel et lumière
     const dk = BI.dark();
     try{ map.setSky && map.setSky(dk ? {'sky-color':'#0d1320','horizon-color':'#1d2945','fog-color':'#0d1320','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.4}
                                      : {'sky-color':'#cfdcec','horizon-color':'#f6f2ea','fog-color':'#f6f2ea','sky-horizon-blend':.5,'horizon-fog-blend':.6,'fog-ground-blend':.4}); }catch(e){}
     map.setLight({anchor:'map', color: dk ? '#d6dcf0' : '#ffffff', intensity: dk ? .42 : .38, position:[1.4, 200, 40]});
-    // bâtiments 3D
     const src = Object.keys(map.getStyle().sources).find(k => map.getStyle().sources[k].type === 'vector') || 'openmaptiles';
     map.getStyle().layers.filter(l => l['source-layer'] === 'building').forEach(l => map.setLayoutProperty(l.id, 'visibility', 'none'));
     map.addLayer({id:'bi-bld', type:'fill-extrusion', source:src, 'source-layer':'building', minzoom:13,
@@ -78,40 +109,37 @@ function initMap(){
         'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.75}});
     map.addLayer({id:'bi-bld-hl', type:'fill-extrusion', source:src, 'source-layer':'building', minzoom:13, filter:['==',['id'],-1],
       paint:{'fill-extrusion-color':dk ? '#d0596b' : '#8a1c2b','fill-extrusion-height':['coalesce',['get','render_height'],10],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.95}});
-    // arrondissements en relief
-    map.addSource('arr', {type:'geojson', data:D.geo});
-    map.addLayer({id:'arr-ext', type:'fill-extrusion', source:'arr', layout:{visibility:'none'},
-      paint:{'fill-extrusion-color':['interpolate',['linear'],['get','med'],7500,'#f1dfb8',8800,'#e3b46e',10000,'#d4823f',11500,'#c0473a',13000,'#9c1f36',14500,'#6d1240'],
-        'fill-extrusion-height':['*',['-',['get','med'],6500],.32],'fill-extrusion-opacity':.82}});
-    map.addLayer({id:'arr-line', type:'line', source:'arr', paint:{'line-color':dk ? 'rgba(243,238,228,.3)' : 'rgba(21,34,56,.35)','line-width':1}});
-    map.addSource('arr-pt', {type:'geojson', data:{type:'FeatureCollection', features:D.geo.features.map(f => ({type:'Feature', properties:{lbl:BI.sc.ord(f.properties.ar) + '\n' + BI.fmt(f.properties.med) + ' €'}, geometry:{type:'Point', coordinates:centroid(f)}}))}});
-    map.addLayer({id:'arr-lbl', type:'symbol', source:'arr-pt', layout:{visibility:'none','text-field':['get','lbl'],'text-size':13,'text-font':['Noto Sans Bold'],'text-allow-overlap':false},
+    map.addSource('zones', {type:'geojson', data:{type:'FeatureCollection', features:zoneFeatures()}});
+    map.addLayer({id:'zones-ext', type:'fill-extrusion', source:'zones', layout:{visibility:'none'},
+      paint:{'fill-extrusion-color':colorExpr(), 'fill-extrusion-height':['*',['-',['get','med'], dom()[0] - 1500], .3], 'fill-extrusion-opacity':.84}});
+    map.addLayer({id:'zones-line', type:'line', source:'zones', paint:{'line-color':dk ? 'rgba(243,238,228,.3)' : 'rgba(21,34,56,.35)','line-width':1}});
+    map.addSource('zones-pt', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+    map.addLayer({id:'zones-lbl', type:'symbol', source:'zones-pt', layout:{visibility:'none','text-field':['get','lbl'],'text-size':['case',['==',['get','big'],1],13,11],'text-font':['Noto Sans Bold'],'text-allow-overlap':false},
       paint:{'text-color':dk ? '#f3eee4' : '#152238','text-halo-color':dk ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.92)','text-halo-width':1.6}});
-
     if(overlay) try{ map.removeControl(overlay); }catch(e){}
     overlay = new deck.MapboxOverlay({interleaved:true, layers:layers()});
     map.addControl(overlay);
+    updateZones();
     if(!started){ started = true; intro(); } else setMode(mode, true);
   });
-  map.on('mousemove', 'bi-bld', e => { if(mode !== 'bat') return; const f = e.features[0]; if(f && f.id !== hoverBld){ hoverBld = f.id; map.setFilter('bi-bld-hl', ['==',['id'], f.id ?? -1]); } map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mousemove', 'bi-bld', e => { if(mode !== 'bat') return; const f = e.features && e.features[0]; if(f && f.id != null && f.id !== hoverBld){ hoverBld = f.id; map.setFilter('bi-bld-hl', ['==',['id'], f.id]); } map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', 'bi-bld', () => { map.setFilter('bi-bld-hl', ['==',['id'],-1]); hoverBld = null; map.getCanvas().style.cursor = ''; });
   map.on('click', 'bi-bld', e => { if(mode !== 'bat') return; const {lng, lat} = e.lngLat;
     setTimeout(() => { if(!fiche.isOpen || Date.now() - fiche.at > 300) reverse(lng, lat); }, 30); });
-  map.on('click', 'arr-ext', e => { if(mode !== 'arr') return; const ar = e.features[0].properties.ar; flyArr(ar); });
-  // les colonnes hexagonales ne sont lisibles qu'à l'échelle de Paris : au niveau de la rue, on bascule seul en vue bâtiments
+  map.on('click', 'zones-ext', e => { if(mode !== 'arr') return; flyZone(e.features[0].properties.code); });
   map.on('zoom', () => {
     const z = map.getZoom();
     if(mode === 'hex' && z > 15.2){ autoBat = true; setMode('bat', true); }
     else if(mode === 'bat' && autoBat && z < 14.6){ autoBat = false; setMode('hex', true); }
   });
-  map.on('zoomend', () => { const r = radiusFor(map.getZoom()); if(r !== hexR){ hexR = r; if(mode === 'hex') refresh(); } });
+  map.on('zoomend', () => { const r = radiusFor(map.getZoom()); if(r !== hexR){ hexR = r; if(mode === 'hex') overlay.setProps({layers: layers()}); } });
   ['dragstart','wheel','touchstart','mousedown'].forEach(ev => map.on(ev, () => { orbit = false; if(touring && ev !== 'wheel') stopTour(); }));
 }
 function centroid(f){ const c = f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0]; let x=0,y=0; c.forEach(p=>{x+=p[0];y+=p[1]}); return [x/c.length, y/c.length]; }
 
 function intro(){
   map.flyTo({...HOME, duration:4200, curve:1.2, essential:true});
-  setTimeout(() => { hexScale = 1.6; refresh(); }, 900);
+  setTimeout(() => { hexScale = 1.6; overlay.setProps({layers: layers()}); }, 900);
   const rot = () => { if(!orbit || touring) return; map.rotateTo(map.getBearing() + 12, {duration:6000, easing:t=>t}); };
   map.once('moveend', () => { rot(); map.on('moveend', () => orbit && !touring && rot()); });
 }
@@ -120,21 +148,68 @@ function setMode(m, noFly){
   mode = m;
   $$('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   const vis = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-  vis('arr-ext', m === 'arr'); vis('arr-lbl', m === 'arr');
-  map.setPaintProperty('bi-bld', 'fill-extrusion-opacity', m === 'bat' ? .9 : m === 'arr' ? .0 : .7);
+  vis('zones-ext', m === 'arr'); vis('zones-lbl', m === 'arr');
+  map.setPaintProperty('bi-bld', 'fill-extrusion-opacity', m === 'bat' ? .9 : m === 'arr' ? 0 : .7);
   $('#tip').style.display = 'none';
   if(!noFly && m === 'bat' && map.getZoom() < 15) map.flyTo({center:map.getCenter(), zoom:16, pitch:62, duration:2200});
-  if(!noFly && m !== 'bat' && map.getZoom() > 14.5) map.flyTo({...HOME, bearing:map.getBearing(), duration:2200});
-  if(m === 'hex'){ hexScale = 0; refresh(); setTimeout(() => { hexScale = 1.6; refresh(); }, 60); } else refresh();
+  if(!noFly && m !== 'bat' && map.getZoom() > 14.5) map.flyTo({...(banOn ? WIDE : HOME), bearing:map.getBearing(), duration:2200});
+  if(m === 'hex'){ hexScale = 0; overlay.setProps({layers: layers()}); setTimeout(() => { hexScale = 1.6; overlay.setProps({layers: layers()}); }, 60); } else overlay.setProps({layers: layers()});
 }
 
-function flyArr(ar){
-  const f = D.geo.features.find(x => x.properties.ar === ar); if(!f) return;
-  const st = D.arr[ar];
-  map.flyTo({center:centroid(f), zoom:14, pitch:60, bearing:map.getBearing() - 40, duration:3000});
-  BI.toast({ic:'📍', html:`<b>${BI.sc.ord(ar)} arrondissement</b> · ${BI.fmt(st.med)} €/m²`, sub:`${BI.fmt(st.n)} ventes DVF 2024 · ${pctFG(ar)} % de DPE F ou G`, kind:'news'});
-}
 const pctFG = ar => { const d = D.arr[ar].dpe, t = Object.values(d).reduce((a,b)=>a+b,0); return Math.round(((d.F||0)+(d.G||0)) / t * 100); };
+function zoneStats(code){
+  const l = filtered().filter(s => s.c === code).map(s => s.p / s.s);
+  return {med: l.length >= 5 ? Math.round(BI.median(l)) : (code.startsWith('751') ? D.arr[+code.slice(3)].med : (BAN && BAN.zones[code] ? BAN.zones[code].med : 0)), n: l.length};
+}
+function flyZone(code){
+  const f = zoneFeatures().find(x => x.properties.code === code); if(!f) return;
+  const st = zoneStats(code), ar = f.properties.ar;
+  map.flyTo({center:centroid(f), zoom:ar ? 14 : 13.4, pitch:60, bearing:map.getBearing() - 40, duration:3000});
+  BI.toast({ic:'📍', html:`<b>${ar ? BI.sc.ord(ar) + ' arrondissement' : BI.esc(f.properties.nom)}</b> · ${BI.fmt(st.med)} €/m²`, sub:`${BI.fmt(st.n)} ventes · ${perLabel()}${ar ? ' · ' + pctFG(ar) + ' % de DPE F ou G' : ''}`, kind:'news'});
+}
+const flyArr = ar => flyZone('751' + String(ar).padStart(2,'0'));
+
+/* ---------- période ---------- */
+const perLabel = () => m0 === 0 && m1 === MONTHS - 1 ? '2022 à 2025' : (m0 === m1 ? monthLabel(m0) : monthLabel(m0) + ' → ' + monthLabel(m1));
+let perTimer;
+function setPeriod(a, b, now){
+  m0 = Math.max(0, Math.min(a, b)); m1 = Math.min(MONTHS - 1, Math.max(a, b));
+  $('#d0').value = m0; $('#d1').value = m1;
+  $('#per-v').textContent = perLabel();
+  $('#dual').style.setProperty('--a', (m0 / (MONTHS - 1) * 100) + '%'); $('#dual').style.setProperty('--b', (m1 / (MONTHS - 1) * 100) + '%');
+  $$('#per-presets button[data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === presetOf()));
+  clearTimeout(perTimer); perTimer = setTimeout(refresh, now ? 0 : 160);
+}
+function presetOf(){ if(m0 === 0 && m1 === MONTHS - 1) return 'all'; if(m0 === 36 && m1 === 47) return '2025'; if(m0 === 24 && m1 === 35) return '2024'; if(m0 === 12 && m1 === 23) return '2023'; return ''; }
+function togglePlay(){
+  const btn = $('#play');
+  if(playing){ clearInterval(playing); playing = null; btn.classList.remove('on'); btn.textContent = '▶ Lecture'; return; }
+  btn.classList.add('on'); btn.textContent = '❚❚ Pause';
+  let a = 0; setPeriod(0, 5, true);
+  playing = setInterval(() => { a += 1; if(a + 5 > MONTHS - 1){ togglePlay(); setPeriod(0, MONTHS - 1, true); return; } setPeriod(a, a + 5, true); }, 850);
+}
+
+/* ---------- proche banlieue (92, 93, 94) ---------- */
+function loadBanlieue(){
+  if(BAN) return Promise.resolve();
+  if(banLoading) return banLoading;
+  BI.toast({ic:'⏳', html:'<b>Chargement de la proche banlieue</b>', sub:'135 531 ventes DVF dans 122 communes'});
+  return banLoading = new Promise((ok, ko) => {
+    const sc = document.createElement('script'); sc.src = 'data-banlieue.js?v=4';
+    sc.onload = () => { const B = window.BASE_BANLIEUE; BAN = {rows: decode(B.data), zones: B.zones, geo: B.geo}; ok(); };
+    sc.onerror = ko; document.body.appendChild(sc);
+  });
+}
+async function setBanlieue(on){
+  $('#ban').checked = on;
+  if(on){ try{ await loadBanlieue(); }catch(e){ BI.toast({ic:'⚠️', html:'Impossible de charger la banlieue', kind:'warn'}); $('#ban').checked = false; return; } }
+  banOn = on; ALL = on ? PARIS.concat(BAN.rows) : PARIS;
+  BI.domain = on ? [4000, 14500] : [7500, 14500];
+  $('.legend .lbl').innerHTML = `<span>${BI.fmt(dom()[0])} €</span><span>€/m²</span><span>${BI.fmt(dom()[1])} €</span>`;
+  refresh();
+  if(map && !fiche.isOpen) map.flyTo({...(on ? WIDE : HOME), duration:2600});
+  if(on) BI.toast({ic:'🗺️', html:'<b>Paris et petite couronne</b>', sub:'Hauts-de-Seine, Seine-Saint-Denis, Val-de-Marne', kind:'news'});
+}
 
 /* ---------- visite guidée ---------- */
 const STOPS = [
@@ -154,7 +229,7 @@ function startTour(){
     if(!touring) return;
     const s = STOPS[tourI % STOPS.length];
     map.flyTo({center:s.c, zoom:s.z, bearing:s.b, pitch:s.p, duration:5200, curve:1.5, essential:true});
-    if(s.ar) BI.toast({ic:'🎬', html:`<b>${s.t}</b> · ${BI.fmt(D.arr[s.ar].med)} €/m² médian`, sub:`${BI.fmt(D.arr[s.ar].n)} ventes en 2024 · ${pctFG(s.ar)} % de passoires F/G`, kind:'news'});
+    if(s.ar){ const st = zoneStats('751' + String(s.ar).padStart(2,'0')); BI.toast({ic:'🎬', html:`<b>${s.t}</b> · ${BI.fmt(st.med)} €/m² médian`, sub:`${BI.fmt(st.n)} ventes · ${perLabel()} · ${pctFG(s.ar)} % de passoires F/G`, kind:'news'}); }
     tourI++;
     if(tourI > STOPS.length){ stopTour(); return; }
     tourTimer = setTimeout(step, 7600);
@@ -165,29 +240,31 @@ function stopTour(){ touring = false; clearTimeout(tourTimer); $('#tour').classL
 
 /* ---------- recherche adresse (BAN) ---------- */
 let sugg = [], si = -1, qTimer;
+const inZone = code => /^(751|92|93|94)/.test(String(code));
 async function geocode(q){
-  const urls = [`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=8&lat=48.8566&lon=2.3522`, `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}&limit=8&lat=48.8566&lon=2.3522`];
-  for(const u of urls){ try{ const r = await fetch(u); if(r.ok){ const j = await r.json(); return j.features.filter(f => String(f.properties.citycode).startsWith('751')).slice(0,5); } }catch(e){} }
+  const urls = [`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&limit=10&lat=48.8566&lon=2.3522`, `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(q)}&limit=10&lat=48.8566&lon=2.3522`];
+  for(const u of urls){ try{ const r = await fetch(u); if(r.ok){ const j = await r.json(); return j.features.filter(f => inZone(f.properties.citycode)).slice(0,5); } }catch(e){} }
   return [];
 }
 async function reverse(lon, lat){
-  let label = 'Immeuble', cp = nearestCp(lon, lat);
+  let label = 'Immeuble', cp = nearest(lon, lat).cp;
   for(const u of [`https://api-adresse.data.gouv.fr/reverse/?lon=${lon}&lat=${lat}`, `https://data.geopf.fr/geocodage/reverse?lon=${lon}&lat=${lat}`]){
     try{ const r = await fetch(u); if(r.ok){ const j = await r.json(); const f = j.features[0]; if(f){ label = f.properties.label; cp = f.properties.postcode || cp; lon = f.geometry.coordinates[0]; lat = f.geometry.coordinates[1]; } break; } }catch(e){}
   }
   openFiche({lon, lat, label, cp});
 }
-function nearestCp(lon, lat){ let b = null, bd = 1e9; for(let i = 0; i < S.length; i += 7){ const d = BI.dist(lon, lat, S[i].x, S[i].y); if(d < bd){ bd = d; b = S[i]; } } return b ? b.cp : '75001'; }
+function nearest(lon, lat){ let b = null, bd = 1e9; for(let i = 0; i < ALL.length; i += 5){ const d = BI.dist(lon, lat, ALL[i].x, ALL[i].y); if(d < bd){ bd = d; b = ALL[i]; } } return b || {cp:'75001', c:'75101'}; }
 function showSugg(){
   const ul = $('#sugg');
-  ul.innerHTML = sugg.map((f,i) => `<li class="${i===si?'act':''}" data-i="${i}">${BI.esc(f.properties.name)}<small>${f.properties.postcode} Paris</small></li>`).join('');
+  ul.innerHTML = sugg.map((f,i) => `<li class="${i===si?'act':''}" data-i="${i}">${BI.esc(f.properties.name)}<small>${BI.esc(f.properties.postcode)} ${BI.esc(f.properties.city)}</small></li>`).join('');
   ul.classList.toggle('on', sugg.length > 0);
 }
-function chooseSugg(f){
+async function chooseSugg(f){
   $('#sugg').classList.remove('on'); $('#q').value = f.properties.label;
+  if(!String(f.properties.citycode).startsWith('75') && !banOn) await setBanlieue(true);
   flyFiche(f.geometry.coordinates[0], f.geometry.coordinates[1], f.properties.label, f.properties.postcode);
 }
-async function searchText(q){ const r = await geocode(q); if(r[0]) chooseSugg(r[0]); else BI.toast({ic:'🤔', html:'Adresse introuvable à Paris', kind:'warn'}); }
+async function searchText(q){ const r = await geocode(q); if(r[0]) chooseSugg(r[0]); else BI.toast({ic:'🤔', html:'Adresse introuvable à Paris ou en petite couronne', kind:'warn'}); }
 function flyFiche(lon, lat, label, cp){
   stopTour(); orbit = false; if(mode !== 'bat') setMode('bat', true);
   map.flyTo({center:[lon, lat], zoom:17, pitch:64, bearing:map.getBearing() + 25, duration:2600, offset: innerWidth > 820 ? [-180, 0] : [0, -140]});
@@ -202,35 +279,38 @@ async function openFiche(o){
   if(pinMarker) pinMarker.remove();
   const el = document.createElement('div'); el.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#8a1c2b;border:3px solid #fff;box-shadow:0 0 0 6px rgba(138,28,43,.3),0 6px 20px rgba(0,0,0,.4)';
   pinMarker = new maplibregl.Marker({element:el}).setLngLat([o.lon, o.lat]).addTo(map);
-  const cp = o.cp || nearestCp(o.lon, o.lat), ar = +String(cp).slice(-2) || 1;
+  const nb = nearest(o.lon, o.lat), cp = o.cp || nb.cp, code = nb.c, isParis = code.startsWith('751'), ar = isParis ? +code.slice(3) : 0;
+  const zLong = isParis ? BI.sc.ord(ar) + ' arrondissement' : zoneName(code), zShort = isParis ? BI.sc.ord(ar) + ' arr.' : zoneName(code);
   const id = BI.idFor(cp, o.label.toLowerCase().replace(/\s+/g,' '));
-  const bld = S.filter(s => BI.dist(o.lon, o.lat, s.x, s.y) < 32).sort((a,b) => a.d < b.d ? 1 : -1);
-  const near = S.filter(s => BI.dist(o.lon, o.lat, s.x, s.y) < 320);
-  const pmNear = BI.median(near.map(s => s.p / s.s)) || D.arr[ar].med;
-  const pmBld = bld.length ? BI.median(bld.map(s => s.p / s.s)) : 0;
+  const bld = ALL.filter(s => BI.dist(o.lon, o.lat, s.x, s.y) < 32).sort((a,b) => b.t - a.t);
+  const recent = s => s.t >= monthStart(MONTHS - 24);
+  const near = ALL.filter(s => recent(s) && BI.dist(o.lon, o.lat, s.x, s.y) < 320);
+  const zmed = isParis ? D.arr[ar].med : ((BAN && BAN.zones[code]) ? BAN.zones[code].med : BI.median(near.map(s => s.p / s.s)));
+  const pmNear = BI.median(near.map(s => s.p / s.s)) || zmed;
+  const pmBld = bld.length ? BI.median(bld.slice(0, 6).map(s => s.p / s.s)) : 0;
   const pm = pmBld ? (pmBld * .5 + pmNear * .5) : pmNear;
   const name = o.label.replace(/\s\d{5}\s.*$/, '');
   $('#fiche-body').innerHTML = `
     <span class="f-id">◆ ${id}</span>
     <div class="f-addr">${BI.esc(name)}</div>
-    <div class="f-sub">${BI.sc.ord(ar)} arrondissement · ${bld.length} vente${bld.length>1?'s':''} DVF dans l’immeuble · <span id="dpe-count">DPE…</span></div>
+    <div class="f-sub">${BI.esc(zLong)} · ${bld.length} vente${bld.length>1?'s':''} DVF dans l’immeuble depuis 2022 · <span id="dpe-count">DPE…</span></div>
     <div id="badge"></div>
     <div class="est">
       <small>Estimation Base Immo</small>
       <div class="v" id="est-v">…</div>
       <div class="rg" id="est-rg"></div>
-      <div class="surf"><span>Surface</span><input type="range" id="surf" min="12" max="160" value="45"><b id="surf-v">45 m²</b></div>
+      <div class="surf"><span>Surface</span><input type="range" id="surf" min="12" max="160" value="45" aria-label="Surface"><b id="surf-v">45 m²</b></div>
     </div>
     <div class="grid2">
       <div class="cell"><small>€/m² immeuble</small><b>${pmBld ? BI.fmt(pmBld) + ' €' : 'n.c.'}</b></div>
       <div class="cell"><small>€/m² rayon 300 m</small><b>${BI.fmt(pmNear)} €</b></div>
-      <div class="cell"><small>€/m² ${BI.sc.ord(ar)} arr.</small><b>${BI.fmt(D.arr[ar].med)} €</b></div>
-      <div class="cell"><small>Écart au quartier</small><b style="color:${pm > D.arr[ar].med ? 'var(--warn)' : 'var(--ok)'}">${pm > D.arr[ar].med ? '+' : ''}${Math.round((pm / D.arr[ar].med - 1) * 100)} %</b></div>
+      <div class="cell"><small>€/m² ${BI.esc(zShort)} (2025)</small><b>${BI.fmt(zmed)} €</b></div>
+      <div class="cell"><small>Écart au secteur</small><b style="color:${pm > zmed ? 'var(--warn)' : 'var(--ok)'}">${pm > zmed ? '+' : ''}${Math.round((pm / zmed - 1) * 100)} %</b></div>
     </div>
     <div class="blk"><h4>Diagnostic de performance énergétique <span>ADEME, en direct</span></h4><div id="dpe-blk"><div class="loading"><i></i><i></i><i></i> Interrogation de la base DPE…</div></div></div>
-    <div class="blk"><h4>Historique des ventes <span>DVF 2024</span></h4>${histHtml(bld)}</div>
+    <div class="blk"><h4>Historique des ventes <span>DVF 2022 à 2025</span></h4>${histHtml(bld)}</div>
     <div class="blk"><h4>Travaux, charges et diagnostics <span>Abonnés</span></h4>${lockHtml(id)}</div>
-    <div class="src">Sources : DVF 2024 (DGFiP), DPE ADEME, Base Adresse Nationale. Estimation indicative.</div>
+    <div class="src">Sources : DVF 2022 à 2025 (DGFiP), DPE ADEME, Base Adresse Nationale. Estimation indicative sur les ventes des deux dernières années.</div>
     <div class="f-actions"><button class="btn alt" id="f-follow">☆ Suivre</button><a class="btn" href="#/abonnement?plan=part&opt=rapport">Rapport complet 9 €</a></div>`;
   $('#fiche').classList.add('open');
   const surf = $('#surf');
@@ -245,7 +325,6 @@ async function openFiche(o){
     BI.user() ? BI.toast({ic:'⭐', html:'<b>Bien ajouté à votre espace</b>', sub:'Vous recevrez les alertes de prix et de DPE', kind:'sale'})
              : BI.toast({ic:'⭐', html:'<b>Bien enregistré</b>', sub:'Abonnez-vous pour recevoir les alertes de prix', kind:'info'});
   };
-  // DPE en direct
   const dpe = await fetchDpe(o.lon, o.lat);
   if(fiche.cur !== o) return;
   fiche.dpe = dpe[0] ? dpe[0].etiquette_dpe : null;
@@ -256,8 +335,7 @@ async function openFiche(o){
     upd();
   }
   $('#dpe-blk').innerHTML = dpeHtml(dpe);
-  const ok = bld.length && dpe.length;
-  $('#badge').innerHTML = ok ? '<span class="badge-v">✓ Fiche croisée DVF + DPE</span>' : '<span class="badge-v part">◐ Fiche partielle, vérification à demander</span>';
+  $('#badge').innerHTML = bld.length && dpe.length ? '<span class="badge-v">✓ Fiche croisée DVF + DPE</span>' : '<span class="badge-v part">◐ Fiche partielle, vérification à demander</span>';
 }
 async function fetchDpe(lon, lat){
   const base = 'https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines?size=40&select=etiquette_dpe,etiquette_ges,adresse_ban,annee_construction,surface_habitable_logement,conso_5_usages_par_m2_ep,date_etablissement_dpe,type_batiment';
@@ -279,12 +357,12 @@ function dpeHtml(l){
     <div class="dpe-info" style="margin-top:12px">${l.length} DPE dans l’immeuble : ${'ABCDEFG'.split('').filter(k=>cnt[k]).map(k => `<span class="dpe-pill" style="background:${BI.DPEC[k]}">${k}</span> ${cnt[k]}`).join(' &nbsp;')}</div>${alert}`;
 }
 function histHtml(l){
-  if(!l.length) return '<div class="dpe-info">Aucune vente d’appartement enregistrée en 2024 dans cet immeuble.</div>';
+  if(!l.length) return '<div class="dpe-info">Aucune vente d’appartement enregistrée depuis 2022 dans cet immeuble.</div>';
   const pts = [...l].reverse().map(s => s.p / s.s), mn = Math.min(...pts) * .97, mx = Math.max(...pts) * 1.03;
   const xy = pts.map((v,i) => [pts.length === 1 ? 150 : i / (pts.length - 1) * 300, 64 - (v - mn) / (mx - mn || 1) * 56]);
   const path = xy.map((p,i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
   const spark = `<svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--acc);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--acc);stop-opacity:0"/></linearGradient></defs>${pts.length > 1 ? `<path d="${path} L300 70 L0 70Z" fill="url(#sg)"/><path d="${path}" style="stroke:var(--acc)" stroke-width="2" fill="none"/>` : ''}${xy.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" style="fill:var(--card);stroke:var(--acc)" stroke-width="2"/>`).join('')}</svg>`;
-  return spark + '<ul class="hist">' + l.slice(0,8).map(s => `<li><span>${BI.date(s.d)} · ${s.r} p. · ${s.s} m²</span><b>${BI.eur(s.p)}</b></li>`).join('') + '</ul>';
+  return spark + '<ul class="hist">' + l.slice(0,10).map(s => `<li><span>${BI.date(dayISO(s.t))} · ${s.r} p. · ${s.s} m²</span><b>${BI.eur(s.p)}</b></li>`).join('') + '</ul>';
 }
 function lockHtml(id){
   const h = BI.hash(id), y = 2008 + h % 15;
@@ -295,7 +373,7 @@ function lockHtml(id){
 function closeFiche(){ $('#fiche').classList.remove('open'); fiche.isOpen = false; fiche.cur = null; if(pinMarker){ pinMarker.remove(); pinMarker = null; } }
 
 /* ---------- KPI et sections ---------- */
-function count(el, to, dur = 1400){
+function count(el, to, dur = 900){
   const from = +(el.dataset.v || 0); el.dataset.v = to; const t0 = performance.now();
   const f = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = BI.fmt(from + (to - from) * e); if(k < 1) requestAnimationFrame(f); };
   requestAnimationFrame(f);
@@ -332,9 +410,10 @@ function sections(){
 BI.goHome = function(){
   stopTour(); closeFiche(); $('#hero').classList.remove('min'); $('#controls').classList.remove('open');
   window.scrollTo({top:0, behavior:'smooth'});
-  if(map){ autoBat = false; if(mode !== 'hex') setMode('hex', true); map.flyTo({...HOME, duration:2200}); }
+  if(map){ autoBat = false; if(mode !== 'hex') setMode('hex', true); map.flyTo({...(banOn ? WIDE : HOME), duration:2200}); }
 };
 BI.mapInit = function(){
+  BI.domain = [7500, 14500];
   sections(); updateKpis();
   try{ initMap(); }catch(e){ console.error(e); $('#map').innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#8c93a8">Carte 3D indisponible (WebGL ou réseau).</div>'; }
   $$('#mode button').forEach(b => b.onclick = () => { autoBat = false; setMode(b.dataset.m); });
@@ -342,8 +421,15 @@ BI.mapInit = function(){
   const bud = $('#budget');
   bud.oninput = () => { const v = +bud.value; budget = v >= 2000000 ? Infinity : v; $('#budget-v').textContent = budget === Infinity ? 'Illimité' : BI.keur(v); };
   bud.onchange = refresh;
+  $('#d0').oninput = () => setPeriod(+$('#d0').value, +$('#d1').value);
+  $('#d1').oninput = () => setPeriod(+$('#d0').value, +$('#d1').value);
+  $$('#per-presets button[data-p]').forEach(b => b.onclick = () => { if(playing) togglePlay(); const p = b.dataset.p;
+    if(p === 'all') setPeriod(0, MONTHS - 1, true); else if(p === '12') setPeriod(MONTHS - 12, MONTHS - 1, true); else { const y = +p - 2022; setPeriod(y * 12, y * 12 + 11, true); } });
+  $('#play').onclick = togglePlay;
+  $('#ban').onchange = e => setBanlieue(e.target.checked);
+  setPeriod(0, MONTHS - 1, true);
   $('#tour').onclick = () => touring ? stopTour() : startTour();
-  $('#reset').onclick = () => { stopTour(); closeFiche(); map.flyTo({...HOME, duration:2400}); $('#hero').classList.remove('min'); };
+  $('#reset').onclick = () => { stopTour(); closeFiche(); map.flyTo({...(banOn ? WIDE : HOME), duration:2400}); $('#hero').classList.remove('min'); };
   $('#close').onclick = closeFiche;
   $('#hero-min').onclick = () => $('#hero').classList.add('min');
   $('#ctrl-toggle').onclick = () => $('#controls').classList.toggle('open');

@@ -50,16 +50,16 @@ for(let i=0;i<36;i++){
 for(let i=0;i<26;i++){ const ar = wpick([...Array(20)].map((_,j)=>j+1), ARR_W); add(60 + i * 68 + R()*30, {type:'verif', ar, id: BI.idFor('750'+String(ar).padStart(2,'0'), 'v'+i)}); }
 // actualités (fil d'info Base Immo)
 [
-  [8,'Données','Mise à jour DVF 2024 intégrée : 24 340 ventes d’appartements parisiens analysées'],
+  [8,'Données','Mise à jour DVF 2025 intégrée : 28 448 ventes d’appartements parisiens sur l’année'],
   [150,'Réglementation','Rappel : les logements classés G sont interdits à la location depuis le 1er janvier 2025'],
-  [330,'Marché','Le 6e reste l’arrondissement le plus cher, à 14 444 €/m² médian (DVF 2024)'],
+  [330,'Marché','Le 6e reste l’arrondissement le plus cher, à 14 136 €/m² médian (DVF 2025)'],
   [520,'Produit','Nouveau : le comparateur de 3 biens est disponible pour tous les abonnés'],
   [700,'Réglementation','Échéance 2028 : les logements F sortiront à leur tour du marché locatif'],
-  [880,'Partenariat','Un cabinet de diagnostiqueurs rejoint la base (scénario de démo)'],
-  [1040,'Marché','Le 19e, arrondissement le plus accessible : 7 845 €/m² médian'],
+  [880,'Données','Nouveau : la proche banlieue (92, 93, 94) rejoint la carte, 135 531 ventes depuis 2022'],
+  [1040,'Marché','Le 19e, arrondissement le plus accessible : 8 043 €/m² médian en 2025'],
   [1210,'Produit','Badge « bien vérifié » : 5 particuliers sur 6 lui font confiance (enquête terrain)'],
   [1390,'Données','Les DPE de l’ADEME sont désormais rattachés automatiquement aux fiches'],
-  [1560,'Marché','Le 15e totalise le plus grand nombre de ventes en 2024 : 2 620 appartements'],
+  [1560,'Marché','Le 15e totalise le plus grand nombre de ventes en 2025 : 3 020 appartements'],
   [1720,'Équipe','Merci d’avoir suivi la démo Base Immo, Groupe 8 KEDGE Paris'],
 ].forEach(([t,cat,txt]) => add(t, {type:'news', cat, txt}));
 // alertes de l'abonné (sur son bien suivi)

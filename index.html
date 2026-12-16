@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=3" rel="stylesheet">
+<link href="style.css?v=4" rel="stylesheet">
 </head>
 <body data-view="site">
 
@@ -46,7 +46,7 @@
   <div class="hero glass" id="hero">
     <span class="eyebrow">Identifié · Vérifié · Paris</span>
     <h1>La carte d'identité de chaque logement parisien.</h1>
-    <p>Prix réellement payés, DPE, historique : tapez une adresse ou cliquez sur un immeuble.</p>
+    <p>Prix réellement payés depuis 2022, DPE, historique : tapez une adresse à Paris ou en petite couronne, ou cliquez sur un immeuble.</p>
     <div class="search">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="q" autocomplete="off" placeholder="14 rue Amelot, Paris…" aria-label="Adresse à Paris">
@@ -56,6 +56,7 @@
       <button data-q="14 Rue Amelot 75011 Paris">Rue Amelot</button>
       <button data-q="10 Rue de Rivoli 75004 Paris">Rivoli</button>
       <button data-q="20 Rue Lepic 75018 Paris">Montmartre</button>
+      <button data-q="10 Rue de Paris 93100 Montreuil">Montreuil</button>
     </div>
     <button class="hero-min" id="hero-min" title="Réduire">–</button>
   </div>
@@ -80,6 +81,12 @@
           <button data-r="0" class="on">Tout</button><button data-r="1">1</button><button data-r="2">2</button><button data-r="3">3</button><button data-r="4">4+</button>
         </div>
       </div>
+      <div class="filter">
+        <label>Période <b id="per-v">2022 à 2025</b></label>
+        <div class="dual" id="dual"><input type="range" id="d0" min="0" max="47" value="0" aria-label="Début de période"><input type="range" id="d1" min="0" max="47" value="47" aria-label="Fin de période"></div>
+        <div class="chips small" id="per-presets"><button data-p="all">Tout</button><button data-p="2023">2023</button><button data-p="2024">2024</button><button data-p="2025">2025</button><button id="play" class="play">▶ Lecture</button></div>
+      </div>
+      <label class="tg"><input type="checkbox" id="ban"><span class="sw"></span><span>Proche banlieue <small>92 · 93 · 94</small></span></label>
       <div class="filter">
         <label>Budget max <b id="budget-v">Illimité</b></label>
         <input type="range" id="budget" min="150000" max="2000000" step="50000" value="2000000" aria-label="Budget maximum">
@@ -120,7 +127,7 @@
 
 <section id="classement" class="sec">
   <div class="sec-head">
-    <span class="eyebrow">Données DVF 2024</span>
+    <span class="eyebrow">Données DVF 2025</span>
     <h2>Le prix au m², arrondissement par arrondissement</h2>
     <p>Médiane des ventes d'appartements réellement signées chez le notaire. Cliquez sur une barre pour survoler le quartier en 3D.</p>
   </div>
@@ -283,20 +290,20 @@
     <div><h4>Contacter l'équipe</h4><p>8 avenue de Messine, 75008 Paris</p><p>06 98 75 29 18 · +1 (727) 276-5151</p><p>Baseimmo.sc@outlook.fr</p></div>
     <div><h4>Le site</h4><a href="#/">Accueil</a><a href="#/qui-sommes-nous">Qui sommes-nous</a><a href="#offres">Abonnements</a><a href="#pro">Plaquettes</a><a href="#/compte">Mon espace</a></div>
   </div>
-  <p class="ft-src">Démo de projet d'école (Groupe 8, KEDGE Business School Paris), aucun paiement réel. Données : DVF 2024 (DGFiP, data.gouv.fr), DPE logements existants (ADEME), Base Adresse Nationale, contours Ville de Paris, fond de carte OpenFreeMap © OpenStreetMap. Les clients, ventes et actualités du scénario sont fictifs.</p>
+  <p class="ft-src">Démo de projet d'école (Groupe 8, KEDGE Business School Paris), aucun paiement réel. Données : DVF 2022 à 2025 (DGFiP, data.gouv.fr), DPE logements existants (ADEME), Base Adresse Nationale, contours Ville de Paris, fond de carte OpenFreeMap © OpenStreetMap. Les clients, ventes et actualités du scénario sont fictifs.</p>
 </footer>
 
 <div class="toasts" id="toasts"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/deck.gl@9.1.4/dist.min.js"></script>
-<script src="data.js?v=3"></script>
-<script src="js/core.js?v=3"></script>
-<script src="js/scenario.js?v=3"></script>
-<script src="js/map.js?v=3"></script>
-<script src="js/checkout.js?v=3"></script>
-<script src="js/account.js?v=3"></script>
-<script src="js/admin.js?v=3"></script>
-<script src="js/main.js?v=3"></script>
+<script src="data.js?v=4"></script>
+<script src="js/core.js?v=4"></script>
+<script src="js/scenario.js?v=4"></script>
+<script src="js/map.js?v=4"></script>
+<script src="js/checkout.js?v=4"></script>
+<script src="js/account.js?v=4"></script>
+<script src="js/admin.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
 </body>
 </html>

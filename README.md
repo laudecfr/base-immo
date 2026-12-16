@@ -33,7 +33,8 @@ Déroulé conseillé pour la soutenance : Visite guidée → recherche « 14 rue
 
 ## Données réelles
 
-- **DVF 2024** (DGFiP, data.gouv.fr) : 24 340 ventes d'appartements à Paris, préparées dans `data.js`
+- **DVF 2022 à 2025** (DGFiP, data.gouv.fr) : 113 119 ventes d'appartements à Paris (`data.js`) et 135 531 en petite couronne 92, 93, 94 (`data-banlieue.js`, chargé quand on coche « Proche banlieue »). Préparation : `python3 -I raw/prep2.py .`
+- **Filtre de période** sur la carte (curseur double, raccourcis par année, bouton Lecture qui fait défiler une fenêtre de 6 mois) ; le relief des quartiers et communes se recalcule sur la période choisie
 - **DPE ADEME** : répartition par arrondissement + interrogation **en direct** autour de chaque adresse
 - **Base Adresse Nationale** : recherche et géocodage inverse en direct
 - **Contours des arrondissements** (Ville de Paris), fond OpenFreeMap / OpenStreetMap

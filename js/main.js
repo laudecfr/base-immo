@@ -35,7 +35,7 @@ BI.notify = (role, n) => { if(n.loud === false){ return; } _notify(role, n); };
 function ticker(){
   const t = BI.sc.now();
   const news = BI.sc.EV.filter(e => e.type === 'news' && e.t <= t).reverse().map(e => `<span><b>${e.cat}</b>${e.txt}</span>`);
-  const base = [`<span><b>DVF</b>24 340 ventes d’appartements à Paris en 2024</span>`, `<span><b>Prix</b>${BI.fmt(BI.median(BI.D.sales.map(s => s.p / s.s)))} €/m² médian à Paris</span>`, `<span><b>DPE</b>${BI.PARIS_FG || 19} % des logements diagnostiqués à Paris sont classés F ou G</span>`, `<span><b>Base Immo</b>Une fiche unique et vérifiée pour chaque logement</span>`];
+  const base = [`<span><b>DVF</b>113 119 ventes d’appartements à Paris depuis 2022</span>`, `<span><b>Prix</b>${BI.fmt(BI.median(BI.D.sales.map(s => s.p / s.s)))} €/m² médian à Paris</span>`, `<span><b>DPE</b>${BI.PARIS_FG || 19} % des logements diagnostiqués à Paris sont classés F ou G</span>`, `<span><b>Base Immo</b>Une fiche unique et vérifiée pour chaque logement</span>`];
   const items = news.concat(base).join('');
   $('#ticker-track').innerHTML = items + items;
 }

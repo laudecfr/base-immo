@@ -560,3 +560,22 @@ body[data-view=admin] .toasts{left:auto;right:20px}
 svg text{stroke:none;font-family:var(--f2);font-variant-numeric:tabular-nums}
 .chart svg{width:auto;height:auto;display:block}
 #mrr-delta b{font-family:var(--f2);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* période et proche banlieue */
+.dual{position:relative;height:24px;--a:0%;--b:100%}
+.dual::before{content:'';position:absolute;left:0;right:0;top:10px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--line2) var(--a),var(--acc) var(--a),var(--acc) var(--b),var(--line2) var(--b))}
+.dual input{position:absolute;left:0;right:0;top:2px;width:100%;background:transparent;pointer-events:none;height:20px}
+.dual input::-webkit-slider-thumb{pointer-events:auto}
+.dual input::-moz-range-thumb{pointer-events:auto}
+.chips.small{margin-top:10px;flex-wrap:wrap}
+.chips.small button{flex:1 0 auto;padding:6px 6px;font-size:12px}
+.chips .play{flex-basis:100%;background:var(--navy);color:var(--bg);border-color:transparent;font-weight:600}
+:root[data-theme=dark] .chips .play{background:var(--gold);color:#1a1408}
+.chips .play.on{background:var(--acc);color:#fff}
+.tg{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:14px;font-weight:500;cursor:pointer}
+.tg input{position:absolute;opacity:0;pointer-events:none}
+.tg small{color:var(--mut);font-weight:400;margin-left:4px}
+.tg input:checked + .sw{background:var(--acc)}
+.tg input:checked + .sw::after{left:23px}
+.tg input:focus-visible + .sw{outline:2px solid var(--acc);outline-offset:2px}
+@media (max-height:860px) and (min-width:901px){.controls{padding:13px}.filter{margin-top:12px}.legend{margin-top:12px}.row{margin-top:12px}}
