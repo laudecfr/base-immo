@@ -37,29 +37,29 @@ function spark(vals, color){
   return `<svg class="sp" viewBox="0 0 200 40" preserveAspectRatio="none"><path d="${d} L200 40 L0 40Z" fill="${color}" opacity=".18"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6"/></svg>`;
 }
 function mrrChart(t){
-  const pts = BI.sc.mrrSeries(t, 15), W = 700, H = 230, L = 1800;
+  const pts = BI.sc.mrrSeries(t, 15), W = Math.max(300, $('#mrr-chart').clientWidth || 700), H = 230, L = 1800;
   const s0 = BI.sc.stateAt(0).mrr, mx = Math.max(s0 * 1.28, ...pts.map(p => p[1])) * 1.01, mn = s0 * .97;
-  const X = x => 40 + x / L * (W - 50), Y = v => H - 24 - (v - mn) / (mx - mn) * (H - 40);
+  const X = x => 52 + x / L * (W - 70), Y = v => H - 24 - (v - mn) / (mx - mn) * (H - 40);
   const d = pts.map((p,i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
   const last = pts[pts.length - 1];
-  const grid = [0,1,2,3].map(i => { const v = mn + (mx - mn) * i / 3; return `<line x1="40" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="0" y="${Y(v) + 4}" fill="currentColor" font-size="11">${(v / 1000).toFixed(1).replace('.', ',')} k€</text>`; }).join('');
-  const xl = [0,5,10,15,20,25,30].map(m => `<text x="${X(m * 60)}" y="${H - 4}" fill="currentColor" font-size="11" text-anchor="middle">${hhmm(m * 60).slice(0,5)}</text>`).join('');
-  $('#mrr-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="mg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--acc);stop-opacity:.3"/><stop offset="1" style="stop-color:var(--acc);stop-opacity:0"/></linearGradient></defs>${grid}${xl}
-    <line x1="${X(0)}" x2="${X(L)}" y1="${Y(s0)}" y2="${Y(s0 * 1.25)}" style="stroke:var(--gold)" stroke-dasharray="5 5" opacity=".8"/><text x="${X(L) - 4}" y="${Y(s0 * 1.25) - 6}" style="fill:var(--gold)" font-size="11" text-anchor="end">objectif +25 %</text>
+  const grid = [0,1,2,3].map(i => { const v = mn + (mx - mn) * i / 3; return `<line x1="52" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="0" y="${Y(v) + 4}" fill="currentColor" font-size="12">${(v / 1000).toFixed(1).replace('.', ',')} k€</text>`; }).join('');
+  const xl = [0,5,10,15,20,25,30].map(m => `<text x="${X(m * 60)}" y="${H - 4}" fill="currentColor" font-size="12" text-anchor="middle">${hhmm(m * 60).slice(0,5)}</text>`).join('');
+  $('#mrr-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs><linearGradient id="mg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style="stop-color:var(--acc);stop-opacity:.3"/><stop offset="1" style="stop-color:var(--acc);stop-opacity:0"/></linearGradient></defs>${grid}${xl}
+    <line x1="${X(0)}" x2="${X(L)}" y1="${Y(s0)}" y2="${Y(s0 * 1.25)}" style="stroke:var(--gold)" stroke-dasharray="5 5" opacity=".8"/><text x="${X(L) - 4}" y="${Y(s0 * 1.25) - 6}" style="fill:var(--gold)" font-size="12" font-weight="600" text-anchor="end">objectif +25 %</text>
     <path d="${d} L${X(last[0])} ${H - 24} L${X(0)} ${H - 24}Z" fill="url(#mg)"/><path d="${d}" fill="none" style="stroke:var(--acc)" stroke-width="2.5"/>
     <circle cx="${X(last[0])}" cy="${Y(last[1])}" r="5" style="fill:var(--acc)"><animate attributeName="r" values="5;9;5" dur="1.6s" repeatCount="indefinite"/></circle></svg>`;
   const delta = last[1] - s0; $('#mrr-delta').innerHTML = `<b style="color:var(--ok)">${delta >= 0 ? '+' : ''}${BI.eur(delta)}</b> depuis 14:00`;
 }
 function goal(ca){
   const p = Math.min(1, ca / GOAL), r = 66, c = 2 * Math.PI * r;
-  $('#goal').innerHTML = `<svg viewBox="0 0 160 160"><defs><linearGradient id="gg"><stop offset="0" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs><circle cx="80" cy="80" r="${r}" style="stroke:var(--line2)" stroke-width="14" fill="none"/><circle cx="80" cy="80" r="${r}" stroke="url(#gg)" stroke-width="14" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 80 80)" style="transition:stroke-dashoffset 1s"/><text x="80" y="78" text-anchor="middle" fill="currentColor" font-size="34" font-weight="600" font-family="Cormorant Garamond, serif">${Math.round(p * 100)} %</text><text x="80" y="100" text-anchor="middle" fill="currentColor" font-size="12">${BI.eur(ca)} / ${BI.fmt(GOAL)} €</text></svg>
-    <div class="dl"><div>CA du jour</div><div><b style="margin:0;font:600 30px var(--f1)">${BI.eur(ca)}</b></div><div class="muted" style="font-size:12px">${p >= 1 ? '🏆 Objectif atteint' : 'Reste ' + BI.eur(GOAL - ca)}</div></div>`;
+  $('#goal').innerHTML = `<svg viewBox="0 0 160 160"><defs><linearGradient id="gg"><stop offset="0" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs><circle cx="80" cy="80" r="${r}" style="stroke:var(--line2)" stroke-width="14" fill="none"/><circle cx="80" cy="80" r="${r}" stroke="url(#gg)" stroke-width="14" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 80 80)" style="transition:stroke-dashoffset 1s"/><text x="80" y="78" text-anchor="middle" fill="currentColor" font-size="30" font-weight="600">${Math.round(p * 100)} %</text><text x="80" y="100" text-anchor="middle" fill="currentColor" font-size="12">${BI.eur(ca)} / ${BI.fmt(GOAL)} €</text></svg>
+    <div class="dl"><div>CA du jour</div><div><b class="num" style="margin:0;font-size:28px">${BI.eur(ca)}</b></div><div class="muted" style="font-size:12px">${p >= 1 ? '🏆 Objectif atteint' : 'Reste ' + BI.eur(GOAL - ca)}</div></div>`;
 }
 function donut(subs){
   const tot = subs.part + subs.agence + subs.bailleur, r = 56, c = 2 * Math.PI * r; let off = 0;
   const arcs = ['part','agence','bailleur'].map(k => { const l = subs[k] / tot * c, a = `<circle cx="75" cy="75" r="${r}" fill="none" stroke="${SEGC[k]}" stroke-width="18" stroke-dasharray="${l - 2} ${c - l + 2}" stroke-dashoffset="${-off}" transform="rotate(-90 75 75)" style="transition:.8s"/>`; off += l; return a; }).join('');
   const mrr = {part:20, agence:100, bailleur:170};
-  $('#donut').innerHTML = `<svg viewBox="0 0 150 150">${arcs}<text x="75" y="74" text-anchor="middle" fill="currentColor" font-size="32" font-weight="600" font-family="Cormorant Garamond, serif">${tot}</text><text x="75" y="93" text-anchor="middle" fill="currentColor" font-size="11">abonnés</text></svg>
+  $('#donut').innerHTML = `<svg viewBox="0 0 150 150">${arcs}<text x="75" y="74" text-anchor="middle" fill="currentColor" font-size="30" font-weight="600">${tot}</text><text x="75" y="93" text-anchor="middle" fill="currentColor" font-size="11">abonnés</text></svg>
     <div class="dl">${['part','agence','bailleur'].map(k => `<div><i style="background:${SEGC[k]}"></i>${SEGN[k]}<b>${subs[k]}</b></div><div class="muted" style="font-size:11.5px;margin:-6px 0 0 18px">${BI.eur(subs[k] * mrr[k])} MRR</div>`).join('')}</div>`;
 }
 function funnel(s){

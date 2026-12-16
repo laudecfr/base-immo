@@ -552,3 +552,11 @@ body[data-view=admin] .toasts{left:auto;right:20px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .ticker-track,.ticker-track span{flex:none}
 .f-actions .btn.alt{background:var(--card)}
+
+/* chiffres : police nette à chiffres alignés (les chiffres elzéviriens de la serif sont illisibles en tableau de bord) */
+.num,.ak b,.kpi b,.fig b,.est .v,.cell b,.prop .pm b,.offer .price,.sum-t b,.plan .pp,.tip b,.rk .v,.dg-h b,.success .idc,#clk{font-family:var(--f2)!important;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums}
+.ak b{font-size:26px}.kpi b{font-size:22px}.fig b{font-size:34px}.est .v{font-size:32px}.cell b{font-size:17px}.prop .pm b{font-size:20px}.offer .price{font-size:42px}.sum-t b{font-size:30px}.plan .pp{font-size:26px}.tip b{font-size:17px}.rk .v{font-size:16px}.dg-h b{font-size:15px}
+.chart svg,.goal svg,.donut svg,.livemap svg,svg.sp,svg.spark{stroke:none;stroke-width:1}
+svg text{stroke:none;font-family:var(--f2);font-variant-numeric:tabular-nums}
+.chart svg{width:auto;height:auto;display:block}
+#mrr-delta b{font-family:var(--f2);font-weight:600;font-variant-numeric:tabular-nums}

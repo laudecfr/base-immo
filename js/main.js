@@ -63,6 +63,9 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   document.addEventListener('click', e => { if(!e.target.closest('#notif-panel')) $('#notif-panel').classList.remove('open'); });
   window.addEventListener('hashchange', BI.route);
+  // le logo et « Accueil » ramènent toujours au début de la page d'accueil, même si l'on y est déjà
+  document.addEventListener('click', e => { const a = e.target.closest('a[href="#/"]'); if(!a) return; setTimeout(BI.goHome, 30); });
+  window.addEventListener('error', e => console.warn('BI erreur', e.message, e.filename, e.lineno));
   BI.emit('user', BI.user());
   BI.route(); ticker(); BI.sc.start();
 });

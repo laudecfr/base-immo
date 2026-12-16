@@ -329,6 +329,11 @@ function sections(){
 }
 
 /* ---------- init ---------- */
+BI.goHome = function(){
+  stopTour(); closeFiche(); $('#hero').classList.remove('min'); $('#controls').classList.remove('open');
+  window.scrollTo({top:0, behavior:'smooth'});
+  if(map){ autoBat = false; if(mode !== 'hex') setMode('hex', true); map.flyTo({...HOME, duration:2200}); }
+};
 BI.mapInit = function(){
   sections(); updateKpis();
   try{ initMap(); }catch(e){ console.error(e); $('#map').innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#8c93a8">Carte 3D indisponible (WebGL ou réseau).</div>'; }
